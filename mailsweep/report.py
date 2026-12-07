@@ -68,12 +68,37 @@ def _is_past(row, now: datetime) -> bool:
     return _event_is_over(row, now) or deadline_passed(row["deadline"], now)
 
 
+_AUTH_WORDS = ("authenticate", "oauth", "login", "api key", "unauthorized", "401")
+
+
+def classifier_down_banner(unjudged) -> str:
+    """A backlog of unjudged mail means nobody is reading it. Say so first, and say why:
+    an expired model login once left 927 messages unjudged for two weeks because the
+    notice sat below the fold."""
+    if not unjudged:
+        return ""
+    reasons = [(row["summary"] or "").lower() for row in unjudged]
+    auth = sum(1 for r in reasons if any(w in r for w in _AUTH_WORDS))
+    if auth:
+        why = (f"the classifier could not sign in for {auth} of them "
+               "(model login expired: sign in again, e.g. run `claude` and `/login`)")
+    else:
+        why = "no classifier has judged them"
+    return (f"**CLASSIFIER DOWN: {len(unjudged)} message(s) are unread by any classifier; {why}. "
+            "Nothing below is complete until they are judged: `sweep.py pending --json p.json`, "
+            "then `sweep.py apply`.**")
+
+
 def render(ledger: Ledger, run_id: int, stats: dict, zone: str, follow_up_days: int = 4) -> str:
     now = datetime.now(timezone.utc)
     lines: list[str] = []
     out = lines.append
     out(f"# Mail sweep {now.astimezone(ZoneInfo(zone)).strftime('%Y-%m-%d %H:%M')} ({zone})")
     out("")
+    banner = classifier_down_banner(ledger.unclassified())
+    if banner:
+        out(banner)
+        out("")
     out("## Coverage")
     out(f"- Window: {_when(stats['window_from'], zone)} to {_when(stats['window_to'], zone)}")
     out(f"- Listed by Gmail: {stats['listed']} messages (inbox, sent, spam, trash, every category)")
