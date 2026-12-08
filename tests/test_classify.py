@@ -130,3 +130,42 @@ def test_plain_notification_stays_quiet():
     v = classify.Verdict("notification", False)
     m = msg(from_email="no-reply@ats.example", subject="Your profile was viewed", body="Someone viewed your profile.")
     assert not classify.apply_hard_signals(m, v).needs_action
+
+
+DIGEST_BODY = """Spam and Low Priority Email Digest
+Hi Owner,
+3 emails have been quarantined because they were determined to be Spam.
+Low Priority Mail
+shop@news.example-store.com
+Dec 07 04:35 AM
+New Price Drop: best offer of the season
+Release Release Allow Sender Allow Sender Block Sender Block Sender
+robin@recruiting.example.com
+Nov 05 02:33 PM
+Re: Next step for your Member of Technical Staff application
+Release Release Allow Sender Allow Sender Block Sender Block Sender
+no-reply@careers.example.org
+Oct 26 09:10 AM
+Example Co Application Status (Software Engineer)
+Release Release Allow Sender Allow Sender Block Sender Block Sender
+"""
+
+
+def test_quarantine_digest_with_held_hiring_mail_is_surfaced():
+    verdict = classify.by_rule(msg(from_name="CU Email Digest - Do not reply",
+                                   from_email="cuit-digest@columbia.example",
+                                   subject="Spam and Low Priority Email Digest: 3 New Messages",
+                                   body=DIGEST_BODY, full_body=DIGEST_BODY))
+    assert verdict and verdict.needs_action
+    assert verdict.classifier == "rule:quarantine_hiring"
+    assert "robin@recruiting.example.com" in verdict.action
+    assert "Application Status" in verdict.action
+    assert "Price Drop" not in verdict.action
+
+
+def test_quarantine_digest_with_only_marketing_stays_quiet():
+    body = DIGEST_BODY.split("robin@")[0]
+    verdict = classify.by_rule(msg(from_email="cuit-digest@columbia.example",
+                                   subject="Spam and Low Priority Email Digest: 1 New Messages",
+                                   body=body, full_body=body))
+    assert verdict and not verdict.needs_action

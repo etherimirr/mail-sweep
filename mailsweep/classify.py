@@ -72,6 +72,35 @@ NEVER_NOISE = re.compile(
     r"action required|面试|测评|笔试|约时间)", re.I)
 
 
+# A school or company mail gateway can hold mail back and only mention it in a
+# daily digest. A held reply from a recruiter never reaches the inbox, so the
+# digest itself has to be read: one row per held message, sender / time / subject.
+QUARANTINE_DIGEST = re.compile(r"(spam and low priority email digest|quarantine (digest|summary|report)|"
+                               r"end user digest)", re.I)
+QUARANTINE_ROW = re.compile(
+    r"([\w.+-]+@[\w.-]+\.[a-z]{2,})\s+([A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2} [AP]M)\s+(.+)")
+HELD_HIRING_SUBJECT = re.compile(
+    r"(your (job )?application|application (status|update)|update (from|on your)|interview|next steps?|"
+    r"assessment|coding (test|challenge)|offer letter|(job|your) offer|candida(te|cy)|面试|测评|笔试)", re.I)
+HELD_MARKETING = re.compile(
+    r"(job alert|new jobs|jobs posted|webinar|talent (network|community)|newsletter|career (chat|fair)|"
+    r"info session|% off|sale|deal|best offer|bonus offer|offers? (are|is) here|special offer|limited time|"
+    r"refer (your|a) friend|subscription|and \d+ others)", re.I)
+
+
+def held_hiring_mail(digest_text: str) -> list[tuple[str, str, str]]:
+    """Rows of a quarantine digest that look like hiring mail: (sender, time, subject)."""
+    held = []
+    for sender, when, subject in QUARANTINE_ROW.findall(digest_text):
+        subject = subject.strip()
+        if HELD_MARKETING.search(subject):
+            continue
+        # A held "Re:" is somebody answering the owner: always worth a look.
+        if re.match(r"(?i)\s*re\s*:", subject) or HELD_HIRING_SUBJECT.search(subject):
+            held.append((sender, when, subject))
+    return held
+
+
 @dataclass
 class Verdict:
     category: str
@@ -97,6 +126,16 @@ def by_rule(msg: ParsedMessage) -> Verdict | None:
     sender = f"{msg.from_name} <{msg.from_email}>"
     if not AUTOMATED_SENDER.search(sender):
         return None
+    if QUARANTINE_DIGEST.search(msg.subject):
+        held = held_hiring_mail(msg.full_body or msg.body)
+        if held:
+            listing = "; ".join(f"{sender} ({when}): {subject}" for sender, when, subject in held[:6])
+            return Verdict(
+                "notification", True,
+                action=("Held in quarantine, never reached the inbox: " + listing +
+                        ". Open this digest and press Release on each; the links stop working after about two weeks."),
+                summary=f"Quarantine digest holds {len(held)} hiring message(s)",
+                classifier="rule:quarantine_hiring")
     text = f"{msg.subject}\n{msg.body[:1500]}"
     for name, pattern, category in NOISE_RULES:
         if pattern.search(msg.subject):
