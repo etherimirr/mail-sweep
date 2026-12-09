@@ -78,10 +78,12 @@ NEVER_NOISE = re.compile(
 QUARANTINE_DIGEST = re.compile(r"(spam and low priority email digest|quarantine (digest|summary|report)|"
                                r"end user digest)", re.I)
 QUARANTINE_ROW = re.compile(
-    r"([\w.+-]+@[\w.-]+\.[a-z]{2,})\s+([A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2} [AP]M)\s+(.+)")
+    r"([\w.+-]+@[\w.-]+\.[a-z]{2,})\s+([A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2} [AP]M)\s+(.+?)"
+    r"(?=\s+Release\b|\s*\n|\s+[\w.+-]+@[\w.-]+\.[a-z]{2,}\s+[A-Z][a-z]{2} \d|$)")
 HELD_HIRING_SUBJECT = re.compile(
-    r"(your (job )?application|application (status|update)|update (from|on your)|interview|next steps?|"
-    r"assessment|coding (test|challenge)|offer letter|(job|your) offer|candida(te|cy)|面试|测评|笔试)", re.I)
+    r"(\bapplications?\b|updates? (from|on your)|interview|next steps?|"
+    r"assessment|coding (test|challenge)|offer letter|(job|your) offer|candida(te|cy)|recruit|"
+    r"\b(engineer|developer|scientist|analyst|researcher|role|position|opportunit(y|ies))\b|面试|测评|笔试)", re.I)
 HELD_MARKETING = re.compile(
     r"(job alert|new jobs|jobs posted|webinar|talent (network|community)|newsletter|career (chat|fair)|"
     r"info session|% off|sale|deal|best offer|bonus offer|offers? (are|is) here|special offer|limited time|"
