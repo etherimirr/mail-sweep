@@ -288,7 +288,7 @@ class ClaudeCliBackend(Backend):
         self.timeout = timeout
 
     def classify(self, system: str, user: str) -> dict:
-        command = ["claude", "-p", "--output-format", "text"]
+        command = [claude_binary(), "-p", "--output-format", "text"]
         if self.model:
             command += ["--model", self.model]
         prompt = f"{system}\n\nMessages:\n{user}"
@@ -299,6 +299,37 @@ class ClaudeCliBackend(Backend):
         return _extract_json(done.stdout)
 
 
+def claude_binary() -> str:
+    """Pick the `claude` executable to run.
+
+    Order: $MAIL_SWEEP_CLAUDE_BIN, then the newest copy bundled with the Claude
+    desktop app, then whatever `claude` is on PATH. A stale PATH copy (e.g. an
+    old Homebrew/npm install) rejects newer models with "does not support this
+    model", which silently left every message unclassified (2026-12-09).
+    """
+    env = os.environ.get("MAIL_SWEEP_CLAUDE_BIN")
+    if env and os.path.exists(env):
+        return env
+    bundled = _bundled_claude_binaries()
+    if bundled:
+        return bundled[-1]
+    return shutil.which("claude") or "claude"
+
+
+def _version_key(path: str) -> tuple:
+    import re
+    m = re.search(r"claude-code/(\d+(?:\.\d+)*)/", path)
+    return tuple(int(x) for x in m.group(1).split(".")) if m else ()
+
+
+def _bundled_claude_binaries() -> list[str]:
+    import glob
+    root = os.path.expanduser("~/Library/Application Support/Claude/claude-code")
+    found = glob.glob(os.path.join(root, "*", "*", "claude.app", "Contents", "MacOS", "claude"))
+    found = [f for f in found if os.access(f, os.X_OK)]
+    return sorted(found, key=_version_key)
+
+
 def pick_backend(preference: str, model: str) -> Backend | None:
     """preference: auto | anthropic | claude-cli | none"""
     if preference == "none":
@@ -306,7 +337,7 @@ def pick_backend(preference: str, model: str) -> Backend | None:
     has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
     if preference == "anthropic" or (preference == "auto" and has_key):
         return AnthropicBackend(model)
-    if preference == "claude-cli" or (preference == "auto" and shutil.which("claude")):
+    if preference == "claude-cli" or (preference == "auto" and (shutil.which("claude") or _bundled_claude_binaries())):
         return ClaudeCliBackend(None if preference == "auto" else model)
     return None
 
