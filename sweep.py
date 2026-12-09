@@ -181,6 +181,13 @@ def cmd_run(args, config: dict) -> int:
     (out_dir / f"sweep-{stamp}.md").write_text(text)
     (out_dir / "latest.md").write_text(text)
     print(text)
+    unjudged = ledger.unclassified()
+    if unjudged:
+        # Shout on stderr too: a banner buried in a long report was missed for days.
+        print(f"\n!!! CLASSIFIER DOWN: {len(unjudged)} message(s) unread by any classifier. "
+              f"Run `sweep.py pending --json p.json`, judge them, then `sweep.py apply`. !!!",
+              file=sys.stderr)
+        return 3
     return 0 if not still_missing else 2
 
 
